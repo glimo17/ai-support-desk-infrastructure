@@ -1,0 +1,140 @@
+version: '3.8'
+
+services:
+  # PostgreSQL Database
+  # Owned exclusively by the API service
+  postgres:
+    image: postgres:16-alpine
+    container_name: ai-support-desk-postgres
+    environment:
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+    volumes:
+      - postgres-data:/var/lib/postgresql/data
+    networks:
+      - ai-support-desk-net
+    ports:
+      - "${POSTGRES_PORT:-5432}:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${POSTGRES_USER} -d ${POSTGRES_DB}"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 10s
+
+  # C# ASP.NET Core REST API
+  # Owns database, business logic, versioned REST contract
+  api:
+    build:
+      context: ../ai-support-desk-api
+      dockerfile: Dockerfile
+    container_name: ai-support-desk-api
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:8080
+      DEV_API_KEY: ${DEV_API_KEY}
+      POSTGRES_HOST: ${POSTGRES_HOST}
+      POSTGRES_PORT: ${POSTGRES_PORT}
+      POSTGRES_DB: ${POSTGRES_DB}
+      POSTGRES_USER: ${POSTGRES_USER}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD}
+      AGENT_BASE_URL: ${AGENT_BASE_URL}
+    networks:
+      - ai-support-desk-net
+    ports:
+      - "${API_PORT}:8080"
+    depends_on:
+      postgres:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8080/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # C# MCP Server
+  # Exposes API operations as MCP tools
+  mcp:
+    build:
+      context: ../ai-support-desk-mcp
+      dockerfile: Dockerfile
+    container_name: ai-support-desk-mcp
+    environment:
+      ASPNETCORE_ENVIRONMENT: Development
+      ASPNETCORE_URLS: http://+:32000
+      API_BASE_URL: ${API_BASE_URL}
+      DEV_API_KEY: ${DEV_API_KEY}
+      MCP_PORT: 32000
+    networks:
+      - ai-support-desk-net
+    ports:
+      - "${MCP_PORT}:32000"
+    depends_on:
+      api:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:32000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 20s
+
+  # Python Agent Service
+  # Microsoft Agent Framework + Azure OpenAI + MCP client
+  agent:
+    build:
+      context: ../ai-support-desk-agent
+      dockerfile: Dockerfile
+    container_name: ai-support-desk-agent
+    environment:
+      AGENT_PORT: 8000
+      MCP_ENDPOINT_URL: ${MCP_ENDPOINT_URL}
+      AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT}
+      AZURE_OPENAI_DEPLOYMENT_NAME: ${AZURE_OPENAI_DEPLOYMENT_NAME}
+      AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY}
+    networks:
+      - ai-support-desk-net
+    ports:
+      - "${AGENT_PORT}:8000"
+    depends_on:
+      mcp:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "curl", "-f", "http://localhost:8000/health"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+      start_period: 30s
+
+  # React TypeScript Frontend
+  # Ticket dashboard + AI chat UI
+  frontend:
+    build:
+      context: ../ai-support-desk-frontend
+      dockerfile: Dockerfile
+      args:
+        VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+        VITE_API_KEY: ${VITE_API_KEY}
+    container_name: ai-support-desk-frontend
+    environment:
+      VITE_API_BASE_URL: ${VITE_API_BASE_URL}
+      VITE_API_KEY: ${VITE_API_KEY}
+    networks:
+      - ai-support-desk-net
+    ports:
+      - "${FRONTEND_PORT}:5173"
+    depends_on:
+      api:
+        condition: service_healthy
+
+networks:
+  ai-support-desk-net:
+    driver: bridge
+    name: ai-support-desk-net
+
+volumes:
+  postgres-data:
+    driver: local
+    name: ai-support-desk-postgres-data
