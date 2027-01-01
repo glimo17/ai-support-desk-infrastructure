@@ -82,7 +82,7 @@ services:
       start_period: 20s
 
   # Python Agent Service
-  # Microsoft Agent Framework + Azure OpenAI + MCP client
+  # Microsoft Agent Framework + Azure OpenAI/Ollama + MCP client
   agent:
     build:
       context: ../ai-support-desk-agent
@@ -91,9 +91,14 @@ services:
     environment:
       AGENT_PORT: 8000
       MCP_ENDPOINT_URL: ${MCP_ENDPOINT_URL}
+      LLM_PROVIDER: ${LLM_PROVIDER:-ollama}
+      # Azure OpenAI (if LLM_PROVIDER=azure)
       AZURE_OPENAI_ENDPOINT: ${AZURE_OPENAI_ENDPOINT}
       AZURE_OPENAI_DEPLOYMENT_NAME: ${AZURE_OPENAI_DEPLOYMENT_NAME}
       AZURE_OPENAI_API_KEY: ${AZURE_OPENAI_API_KEY}
+      # Ollama (if LLM_PROVIDER=ollama)
+      OLLAMA_BASE_URL: ${OLLAMA_BASE_URL:-http://host.docker.internal:11434}
+      OLLAMA_MODEL: ${OLLAMA_MODEL:-llama3.2}
     networks:
       - ai-support-desk-net
     ports:
@@ -107,6 +112,8 @@ services:
       timeout: 5s
       retries: 5
       start_period: 30s
+    extra_hosts:
+      - "host.docker.internal:host-gateway"
 
   # React TypeScript Frontend
   # Ticket dashboard + AI chat UI
