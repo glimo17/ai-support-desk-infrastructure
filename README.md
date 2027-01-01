@@ -275,6 +275,18 @@ docker-compose up
 
 See the [Local Development Guide](docs/architecture/local-development.md#option-b-running-services-individually-development) for instructions on running each service natively.
 
+## Testing
+
+For comprehensive end-to-end testing instructions, see **[TESTING_GUIDE.md](TESTING_GUIDE.md)**.
+
+The testing guide includes:
+- Step-by-step verification of all services
+- API endpoint testing with curl examples
+- MCP tool discovery and invocation tests
+- Frontend workflow testing
+- Full integration flow scenarios
+- Troubleshooting common issues
+
 ## Related Repositories
 
 - **ai-support-desk-api** — C# REST API with PostgreSQL
